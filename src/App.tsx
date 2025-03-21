@@ -9,6 +9,9 @@ import { Layout } from "@/components/shared/Layout";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Inventory from "./pages/Inventory";
+import Suppliers from "./pages/Suppliers";
+import Orders from "./pages/Orders";
+import Reports from "./pages/Reports";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -28,9 +31,9 @@ const App = () => (
             <Route element={<Layout />}>
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/inventory" element={<Inventory />} />
-              <Route path="/suppliers" element={<div className="p-10 text-center text-muted-foreground">Suppliers page coming soon</div>} />
-              <Route path="/orders" element={<div className="p-10 text-center text-muted-foreground">Orders page coming soon</div>} />
-              <Route path="/reports" element={<div className="p-10 text-center text-muted-foreground">Reports page coming soon</div>} />
+              <Route path="/suppliers" element={<Suppliers />} />
+              <Route path="/orders" element={<Orders />} />
+              <Route path="/reports" element={<Reports />} />
               <Route path="/users" element={<div className="p-10 text-center text-muted-foreground">User management page coming soon</div>} />
               <Route path="/settings" element={<div className="p-10 text-center text-muted-foreground">Settings page coming soon</div>} />
             </Route>
