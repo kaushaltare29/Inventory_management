@@ -1,6 +1,16 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { toast } from "sonner";
+import { 
+  createUserWithEmailAndPassword, 
+  signInWithEmailAndPassword, 
+  signOut,
+  onAuthStateChanged,
+  User as FirebaseUser,
+  updateProfile
+} from "firebase/auth";
+import { doc, setDoc, getDoc } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
 
 type User = {
   id: string;
@@ -20,63 +30,62 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Mock user database
-const MOCK_USERS = [
-  {
-    id: "1",
-    name: "Admin User",
-    email: "admin@example.com",
-    password: "password123",
-    role: "admin" as const,
-  },
-  {
-    id: "2",
-    name: "Employee User",
-    email: "employee@example.com",
-    password: "password123",
-    role: "employee" as const,
-  },
-];
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Check for saved auth state on mount
+  // Listen for auth state changes
   useEffect(() => {
-    const savedUser = localStorage.getItem("inventory-user");
-    if (savedUser) {
-      try {
-        setUser(JSON.parse(savedUser));
-      } catch (error) {
-        console.error("Failed to parse saved user:", error);
-        localStorage.removeItem("inventory-user");
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        try {
+          // Get user role from Firestore
+          const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
+          const userData = userDoc.data();
+          
+          setUser({
+            id: firebaseUser.uid,
+            name: firebaseUser.displayName || "",
+            email: firebaseUser.email || "",
+            role: userData?.role || "employee"
+          });
+        } catch (error) {
+          console.error("Error fetching user data:", error);
+          setUser(null);
+        }
+      } else {
+        setUser(null);
       }
-    }
-    setIsLoading(false);
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const login = async (email: string, password: string): Promise<boolean> => {
     setIsLoading(true);
     
-    // Simulate network request
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    const foundUser = MOCK_USERS.find(u => 
-      u.email.toLowerCase() === email.toLowerCase() && u.password === password
-    );
-    
-    if (foundUser) {
-      const { password: _, ...userWithoutPassword } = foundUser;
-      setUser(userWithoutPassword);
-      localStorage.setItem("inventory-user", JSON.stringify(userWithoutPassword));
+    try {
+      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const userDoc = await getDoc(doc(db, "users", userCredential.user.uid));
+      
+      if (!userDoc.exists()) {
+        // Create user document if it doesn't exist
+        await setDoc(doc(db, "users", userCredential.user.uid), {
+          name: userCredential.user.displayName || email.split('@')[0],
+          email: userCredential.user.email,
+          role: "employee", // Default role
+          createdAt: new Date()
+        });
+      }
+      
       toast.success("Login successful!");
-      setIsLoading(false);
       return true;
-    } else {
-      toast.error("Invalid email or password");
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Invalid email or password";
+      toast.error(errorMessage);
       setIsLoading(false);
       return false;
     }
@@ -85,36 +94,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const signup = async (name: string, email: string, password: string): Promise<boolean> => {
     setIsLoading(true);
     
-    // Simulate network request
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    // Check if email is already used
-    if (MOCK_USERS.some(u => u.email.toLowerCase() === email.toLowerCase())) {
-      toast.error("Email already in use");
+    try {
+      // Create the user in Firebase Authentication
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      
+      // Update the user profile with the name
+      await updateProfile(userCredential.user, {
+        displayName: name
+      });
+      
+      // Create a user document in Firestore
+      await setDoc(doc(db, "users", userCredential.user.uid), {
+        name,
+        email,
+        role: "employee", // Default role
+        createdAt: new Date()
+      });
+      
+      toast.success("Account created successfully!");
+      return true;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Error creating account";
+      toast.error(errorMessage);
       setIsLoading(false);
       return false;
     }
-    
-    // In a real app, we would send this to an API
-    // For now, we'll just pretend it worked
-    const newUser = {
-      id: `${MOCK_USERS.length + 1}`,
-      name,
-      email,
-      role: "employee" as const,
-    };
-    
-    setUser(newUser);
-    localStorage.setItem("inventory-user", JSON.stringify(newUser));
-    toast.success("Account created successfully!");
-    setIsLoading(false);
-    return true;
   };
 
-  const logout = () => {
-    setUser(null);
-    localStorage.removeItem("inventory-user");
-    toast.info("Logged out successfully");
+  const logout = async () => {
+    try {
+      await signOut(auth);
+      toast.info("Logged out successfully");
+    } catch (error) {
+      console.error("Error logging out:", error);
+      toast.error("Error logging out");
+    }
   };
 
   return (
