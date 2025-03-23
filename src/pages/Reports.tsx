@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { 
@@ -136,9 +135,9 @@ const Reports: React.FC = () => {
   
   // Calculate revenue metrics from real order data
   const calculateRevenueMetrics = () => {
-    if (!ordersData) return { totalRevenue: 0, ordersProcessed: 0, avgOrderValue: 0 };
+    if (!ordersData || !ordersData.length) return { totalRevenue: 0, ordersProcessed: 0, avgOrderValue: 0 };
     
-    const totalRevenue = ordersData.reduce((sum, order) => sum + order.total, 0);
+    const totalRevenue = ordersData.reduce((sum, order) => sum + (order.total || 0), 0);
     const ordersProcessed = ordersData.length;
     const avgOrderValue = ordersProcessed > 0 ? totalRevenue / ordersProcessed : 0;
     
@@ -151,7 +150,7 @@ const Reports: React.FC = () => {
   
   // Transform order data for charts
   const transformOrdersToMonthlyData = () => {
-    if (!ordersData) return defaultMonthlySalesData; // Return mock data if no real data
+    if (!ordersData || !ordersData.length) return defaultMonthlySalesData; // Return mock data if no real data
     
     const monthlyData = new Array(12).fill(0).map((_, index) => ({
       month: new Date(0, index).toLocaleString('default', { month: 'short' }),
@@ -161,15 +160,16 @@ const Reports: React.FC = () => {
     
     // Aggregate orders by month
     ordersData.forEach(order => {
-      if (order.createdAt) { // Changed from date to createdAt
-        const orderDate = new Date(order.createdAt.seconds * 1000);
+      if (order.createdAt) {
+        // Handle both Firestore Timestamp and JavaScript Date
+        const orderDate = order.createdAt.toDate ? order.createdAt.toDate() : new Date(order.createdAt);
         const monthIndex = orderDate.getMonth();
         
-        // Add to sales for the month
-        monthlyData[monthIndex].sales += order.total;
+        // Add to sales for the month (safely)
+        monthlyData[monthIndex].sales += (order.total || 0);
         
         // For expenses, we'll use a simple estimate (could be replaced with real cost data)
-        monthlyData[monthIndex].expenses += order.total * 0.65; // 65% of sales as expenses
+        monthlyData[monthIndex].expenses += (order.total || 0) * 0.65; // 65% of sales as expenses
       }
     });
     
@@ -178,7 +178,7 @@ const Reports: React.FC = () => {
   
   // Transform product data for pie chart
   const transformProductsForPieChart = () => {
-    if (!productsData) return defaultCategorySalesData; // Return mock data if no real data
+    if (!productsData || !productsData.length) return defaultCategorySalesData; // Return mock data if no real data
     
     // Group products by category
     const categoryMap = new Map<string, number>();
@@ -198,17 +198,17 @@ const Reports: React.FC = () => {
   
   // Transform product data for top selling
   const transformProductsForTopSelling = () => {
-    if (!productsData) return defaultTopSellingProducts; // Return mock data if no real data
+    if (!productsData || !productsData.length) return defaultTopSellingProducts; // Return mock data if no real data
     
-    // Sort products by stock value (price * quantity) as a proxy for popularity
+    // Sort products by stock value (price * stock) as a proxy for popularity
     return [...productsData]
-      .sort((a, b) => (b.price * (b.quantity || 0)) - (a.price * (a.quantity || 0))) // Changed from stockQuantity to quantity
+      .sort((a, b) => (b.price * (b.stock || 0)) - (a.price * (a.stock || 0)))
       .slice(0, 5)
       .map(product => ({
         id: product.id,
         name: product.name,
-        sales: product.quantity || 0, // Changed from stockQuantity to quantity
-        revenue: product.price * (product.quantity || 0) // Changed from stockQuantity to quantity
+        sales: product.stock || 0,
+        revenue: product.price * (product.stock || 0)
       }));
   };
   

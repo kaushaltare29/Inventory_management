@@ -110,13 +110,19 @@ export const generateReportData = async (options: ReportOptions, rawData: any[])
   switch (options.type) {
     case "sales":
       // Return sales data with relevant fields
-      return rawData.map(order => ({
-        OrderID: order.orderNumber,
-        Customer: order.customerName,
-        Date: order.createdAt ? formatDate(new Date(order.createdAt.seconds * 1000)) : "N/A", // Changed from date to createdAt
-        Total: `$${order.total.toFixed(2)}`,
-        Status: order.status
-      }));
+      return rawData.map(order => {
+        // Handle creation date safely
+        const createdAtDate = order.createdAt?.toDate ? new Date(order.createdAt.toDate()) 
+                            : order.createdAt instanceof Date ? order.createdAt : new Date();
+                            
+        return {
+          OrderID: order.orderNumber,
+          Customer: order.customerName,
+          Date: formatDate(createdAtDate),
+          Total: `$${order.total ? order.total.toFixed(2) : '0.00'}`,
+          Status: order.status
+        };
+      });
       
     case "inventory":
       // Return inventory data with relevant fields
@@ -124,8 +130,8 @@ export const generateReportData = async (options: ReportOptions, rawData: any[])
         SKU: product.sku || "N/A",
         Name: product.name,
         Category: product.category || "N/A",
-        Stock: product.quantity || 0, // Changed from stockQuantity to quantity
-        Price: `$${product.price.toFixed(2)}`,
+        Stock: product.stock || 0,
+        Price: `$${product.price ? product.price.toFixed(2) : '0.00'}`,
       }));
       
     case "suppliers":

@@ -30,7 +30,7 @@ const getSavedReports = async (): Promise<ReportData[]> => {
         id: doc.id,
         title: data.title,
         type: data.type,
-        generatedOn: new Date(data.generatedOn.seconds * 1000),
+        generatedOn: data.generatedOn?.toDate() || new Date(),
         data: data.data || undefined
       };
     });
@@ -89,8 +89,8 @@ export const useReports = () => {
         const endTimestamp = Timestamp.fromDate(options.endDate);
         
         rawData = rawData.filter(item => {
-          if (!item.createdAt) return false; // Changed from date to createdAt
-          return item.createdAt >= startTimestamp && item.createdAt <= endTimestamp;
+          const itemDate = item.createdAt?.toDate ? item.createdAt.toDate() : item.createdAt;
+          return itemDate >= options.startDate && itemDate <= options.endDate;
         });
       }
       
