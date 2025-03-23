@@ -75,11 +75,17 @@ export const useReports = () => {
       
       // Apply date filters if needed
       if (options.startDate && options.endDate && options.type === "sales") {
-        const startTimestamp = Timestamp.fromDate(options.startDate);
-        const endTimestamp = Timestamp.fromDate(options.endDate);
-        
         rawData = rawData.filter(item => {
-          const itemDate = item.createdAt?.toDate ? item.createdAt.toDate() : item.createdAt;
+          let itemDate;
+          // Convert Firestore Timestamp to Date if necessary
+          if (item.createdAt && typeof item.createdAt.toDate === 'function') {
+            itemDate = item.createdAt.toDate();
+          } else if (item.createdAt instanceof Date) {
+            itemDate = item.createdAt;
+          } else {
+            itemDate = new Date(item.createdAt || 0); // Fallback
+          }
+          
           return itemDate >= options.startDate && itemDate <= options.endDate;
         });
       }

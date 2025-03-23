@@ -100,8 +100,14 @@ export const generateReportData = async (options, rawData) => {
       // Return sales data with relevant fields
       return rawData.map(order => {
         // Handle creation date safely
-        const createdAtDate = order.createdAt?.toDate ? new Date(order.createdAt.toDate()) 
-                            : order.createdAt instanceof Date ? order.createdAt : new Date();
+        let createdAtDate;
+        if (order.createdAt?.toDate) {
+          createdAtDate = order.createdAt.toDate();
+        } else if (order.createdAt instanceof Date) {
+          createdAtDate = order.createdAt;
+        } else {
+          createdAtDate = new Date();
+        }
                             
         return {
           OrderID: order.orderNumber,
