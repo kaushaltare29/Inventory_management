@@ -35,49 +35,246 @@ import {
   BarChart3, 
   PieChart as PieChartIcon, 
   LineChart as LineChartIcon,
-  Download
+  Download,
+  FilePlus,
+  Calendar
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useReports } from "@/hooks/useReports";
+import { exportReport, ReportOptions, ReportType, ReportFormat } from "@/utils/reportUtils";
+import { toast } from "sonner";
+import { formatDistanceToNow } from "date-fns";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { 
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import * as z from "zod";
+import { Input } from "@/components/ui/input";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 
-// Mock sales data for charts
-const monthlySalesData = [
-  { month: "Jan", sales: 4000, expenses: 2400 },
-  { month: "Feb", sales: 3000, expenses: 1398 },
-  { month: "Mar", sales: 2000, expenses: 9800 },
-  { month: "Apr", sales: 2780, expenses: 3908 },
-  { month: "May", sales: 1890, expenses: 4800 },
-  { month: "Jun", sales: 2390, expenses: 3800 },
-  { month: "Jul", sales: 3490, expenses: 4300 },
-  { month: "Aug", sales: 4000, expenses: 2400 },
-  { month: "Sep", sales: 3000, expenses: 1398 },
-  { month: "Oct", sales: 2000, expenses: 9800 },
-  { month: "Nov", sales: 2780, expenses: 3908 },
-  { month: "Dec", sales: 1890, expenses: 4800 }
-];
-
-// Category sales data for pie chart
-const categorySalesData = [
-  { name: "Electronics", value: 35 },
-  { name: "Accessories", value: 25 },
-  { name: "Peripherals", value: 20 },
-  { name: "Software", value: 15 },
-  { name: "Other", value: 5 }
-];
-
-// Colors for pie chart
+// COLORS for pie chart
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8'];
 
-// Top selling products data
-const topSellingProducts = [
-  { id: 1, name: "Wireless Headphones", sales: 128, revenue: 11520 },
-  { id: 2, name: "Smart Watch", sales: 93, revenue: 18600 },
-  { id: 3, name: "4K Monitor", sales: 65, revenue: 22750 },
-  { id: 4, name: "Mechanical Keyboard", sales: 41, revenue: 5330 },
-  { id: 5, name: "USB-C Cable", sales: 147, revenue: 1911 }
-];
+// Schema for report generation form
+const reportFormSchema = z.object({
+  title: z.string().min(3, { message: "Title must be at least 3 characters" }),
+  type: z.enum(["sales", "inventory", "suppliers", "customers"] as const),
+  format: z.enum(["pdf", "excel", "csv"] as const),
+  startDate: z.date().optional(),
+  endDate: z.date().optional(),
+});
+
+type ReportFormValues = z.infer<typeof reportFormSchema>;
 
 const Reports: React.FC = () => {
   const [timeRange, setTimeRange] = useState("year");
+  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
+  const [startDateOpen, setStartDateOpen] = useState(false);
+  const [endDateOpen, setEndDateOpen] = useState(false);
+  
+  // Use our custom reports hook
+  const { 
+    savedReports, 
+    isLoadingSavedReports, 
+    generateReport, 
+    productsData, 
+    ordersData, 
+    suppliersData 
+  } = useReports();
+  
+  // Form for report generation
+  const form = useForm<ReportFormValues>({
+    resolver: zodResolver(reportFormSchema),
+    defaultValues: {
+      title: "",
+      type: "sales",
+      format: "pdf",
+    },
+  });
+  
+  // Calculate revenue metrics from real order data
+  const calculateRevenueMetrics = () => {
+    if (!ordersData) return { totalRevenue: 0, ordersProcessed: 0, avgOrderValue: 0 };
+    
+    const totalRevenue = ordersData.reduce((sum, order) => sum + order.total, 0);
+    const ordersProcessed = ordersData.length;
+    const avgOrderValue = ordersProcessed > 0 ? totalRevenue / ordersProcessed : 0;
+    
+    return {
+      totalRevenue,
+      ordersProcessed,
+      avgOrderValue
+    };
+  };
+  
+  // Transform order data for charts
+  const transformOrdersToMonthlyData = () => {
+    if (!ordersData) return monthlySalesData; // Return mock data if no real data
+    
+    const monthlyData = new Array(12).fill(0).map((_, index) => ({
+      month: new Date(0, index).toLocaleString('default', { month: 'short' }),
+      sales: 0,
+      expenses: 0
+    }));
+    
+    // Aggregate orders by month
+    ordersData.forEach(order => {
+      if (order.date) {
+        const orderDate = new Date(order.date.seconds * 1000);
+        const monthIndex = orderDate.getMonth();
+        
+        // Add to sales for the month
+        monthlyData[monthIndex].sales += order.total;
+        
+        // For expenses, we'll use a simple estimate (could be replaced with real cost data)
+        monthlyData[monthIndex].expenses += order.total * 0.65; // 65% of sales as expenses
+      }
+    });
+    
+    return monthlyData;
+  };
+  
+  // Transform product data for pie chart
+  const transformProductsForPieChart = () => {
+    if (!productsData) return categorySalesData; // Return mock data if no real data
+    
+    // Group products by category
+    const categoryMap = new Map<string, number>();
+    
+    productsData.forEach(product => {
+      const category = product.category || "Uncategorized";
+      const currentValue = categoryMap.get(category) || 0;
+      categoryMap.set(category, currentValue + 1);
+    });
+    
+    // Convert to pie chart format
+    return Array.from(categoryMap.entries()).map(([name, value]) => ({
+      name,
+      value
+    }));
+  };
+  
+  // Transform product data for top selling
+  const transformProductsForTopSelling = () => {
+    if (!productsData) return topSellingProducts; // Return mock data if no real data
+    
+    // Sort products by stock value (price * quantity) as a proxy for popularity
+    return [...productsData]
+      .sort((a, b) => (b.price * b.stockQuantity) - (a.price * a.stockQuantity))
+      .slice(0, 5)
+      .map(product => ({
+        id: product.id,
+        name: product.name,
+        sales: product.stockQuantity,
+        revenue: product.price * product.stockQuantity
+      }));
+  };
+  
+  // Get real data or fall back to mock data
+  const revenueMetrics = calculateRevenueMetrics();
+  const monthlyData = transformOrdersToMonthlyData();
+  const categoryData = transformProductsForPieChart();
+  const topProducts = transformProductsForTopSelling();
+  
+  // Handle export button click in the UI
+  const handleExportClick = () => {
+    setIsExportDialogOpen(true);
+  };
+  
+  // Handle form submission for export
+  const onExportSubmit = async (values: ReportFormValues) => {
+    try {
+      // Generate report data
+      const options: ReportOptions = {
+        title: values.title,
+        type: values.type as ReportType,
+        format: values.format as ReportFormat,
+        startDate: values.startDate,
+        endDate: values.endDate,
+      };
+      
+      const reportData = await generateReport(options);
+      
+      // Save report to Firestore
+      await addDoc(collection(db, "reports"), {
+        title: values.title,
+        type: values.type,
+        generatedOn: serverTimestamp(),
+        dateRange: {
+          startDate: values.startDate || null,
+          endDate: values.endDate || null
+        }
+      });
+      
+      // Export the data in the selected format
+      exportReport(reportData, options);
+      
+      toast.success("Report exported successfully");
+      setIsExportDialogOpen(false);
+      form.reset();
+    } catch (error) {
+      console.error("Error exporting report:", error);
+      toast.error("Failed to export report");
+    }
+  };
+  
+  // Download a previously generated report
+  const handleDownloadReport = async (reportType: ReportType, title: string) => {
+    try {
+      let data: any[] = [];
+      
+      // Generate data based on report type
+      switch (reportType) {
+        case "sales":
+          data = await generateReport({
+            title,
+            type: "sales",
+            format: "pdf"
+          });
+          break;
+        case "inventory":
+          data = await generateReport({
+            title,
+            type: "inventory",
+            format: "pdf"
+          });
+          break;
+        case "suppliers":
+          data = await generateReport({
+            title,
+            type: "suppliers",
+            format: "pdf"
+          });
+          break;
+        default:
+          toast.error("Report type not supported");
+          return;
+      }
+      
+      // Default to PDF export
+      exportReport(data, {
+        title,
+        type: reportType,
+        format: "pdf"
+      });
+      
+      toast.success("Report downloaded successfully");
+    } catch (error) {
+      console.error("Error downloading report:", error);
+      toast.error("Failed to download report");
+    }
+  };
   
   return (
     <div className="space-y-6">
@@ -98,7 +295,7 @@ const Reports: React.FC = () => {
               <SelectItem value="custom">Custom Range</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" className="gap-2">
+          <Button variant="outline" className="gap-2" onClick={handleExportClick}>
             <Download className="h-4 w-4" />
             Export
           </Button>
@@ -112,7 +309,7 @@ const Reports: React.FC = () => {
             <CardDescription>Overall sales revenue</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">$127,892.45</div>
+            <div className="text-3xl font-bold">${revenueMetrics.totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-sm text-green-600 flex items-center mt-1">
               <span className="font-medium">+12.5%</span>
               <span className="text-muted-foreground ml-1">vs. previous period</span>
@@ -126,7 +323,7 @@ const Reports: React.FC = () => {
             <CardDescription>Total completed orders</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">1,285</div>
+            <div className="text-3xl font-bold">{revenueMetrics.ordersProcessed.toLocaleString()}</div>
             <p className="text-sm text-green-600 flex items-center mt-1">
               <span className="font-medium">+8.2%</span>
               <span className="text-muted-foreground ml-1">vs. previous period</span>
@@ -140,7 +337,7 @@ const Reports: React.FC = () => {
             <CardDescription>Revenue per order</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">$99.53</div>
+            <div className="text-3xl font-bold">${revenueMetrics.avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-sm text-red-600 flex items-center mt-1">
               <span className="font-medium">-2.3%</span>
               <span className="text-muted-foreground ml-1">vs. previous period</span>
@@ -178,7 +375,7 @@ const Reports: React.FC = () => {
             <CardContent className="h-80">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
-                  data={monthlySalesData}
+                  data={monthlyData}
                   margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" />
@@ -203,7 +400,7 @@ const Reports: React.FC = () => {
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={categorySalesData}
+                      data={categoryData}
                       cx="50%"
                       cy="50%"
                       labelLine={true}
@@ -212,7 +409,7 @@ const Reports: React.FC = () => {
                       fill="#8884d8"
                       dataKey="value"
                     >
-                      {categorySalesData.map((entry, index) => (
+                      {categoryData.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                       ))}
                     </Pie>
@@ -230,7 +427,7 @@ const Reports: React.FC = () => {
               </CardHeader>
               <CardContent>
                 <ul className="space-y-4">
-                  {topSellingProducts.map((product) => (
+                  {topProducts.map((product) => (
                     <li key={product.id} className="flex items-center justify-between">
                       <div>
                         <p className="font-medium">{product.name}</p>
@@ -257,7 +454,7 @@ const Reports: React.FC = () => {
             <CardContent className="h-96">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart
-                  data={monthlySalesData}
+                  data={monthlyData}
                   margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" />
@@ -284,7 +481,7 @@ const Reports: React.FC = () => {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     layout="vertical"
-                    data={topSellingProducts.sort((a, b) => b.revenue - a.revenue)}
+                    data={topProducts.sort((a, b) => b.revenue - a.revenue)}
                     margin={{ top: 20, right: 30, left: 40, bottom: 5 }}
                   >
                     <CartesianGrid strokeDasharray="3 3" />
@@ -306,7 +503,7 @@ const Reports: React.FC = () => {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     layout="vertical"
-                    data={topSellingProducts.sort((a, b) => b.sales - a.sales)}
+                    data={topProducts.sort((a, b) => b.sales - a.sales)}
                     margin={{ top: 20, right: 30, left: 40, bottom: 5 }}
                   >
                     <CartesianGrid strokeDasharray="3 3" />
@@ -323,63 +520,229 @@ const Reports: React.FC = () => {
         
         <TabsContent value="reports">
           <Card>
-            <CardHeader>
-              <CardTitle>Generated Reports</CardTitle>
-              <CardDescription>Access and download your saved reports</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Generated Reports</CardTitle>
+                <CardDescription>Access and download your saved reports</CardDescription>
+              </div>
+              <Button onClick={handleExportClick}>
+                <FilePlus className="h-4 w-4 mr-2" />
+                Generate New
+              </Button>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                <div className="border rounded-lg p-4 flex justify-between items-center">
-                  <div>
-                    <h3 className="font-medium">Monthly Sales Report</h3>
-                    <p className="text-sm text-muted-foreground">Generated on Jun 1, 2023</p>
-                  </div>
-                  <Button variant="outline" size="sm">
-                    <Download className="h-4 w-4 mr-2" />
-                    Download
+              {isLoadingSavedReports ? (
+                <div className="flex justify-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                </div>
+              ) : savedReports.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Report Name</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Generated</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {savedReports.map((report) => (
+                      <TableRow key={report.id}>
+                        <TableCell className="font-medium">{report.title}</TableCell>
+                        <TableCell>
+                          {report.type.charAt(0).toUpperCase() + report.type.slice(1)}
+                        </TableCell>
+                        <TableCell>{formatDistanceToNow(report.generatedOn, { addSuffix: true })}</TableCell>
+                        <TableCell className="text-right">
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => handleDownloadReport(report.type, report.title)}
+                          >
+                            <Download className="h-4 w-4 mr-2" />
+                            Download
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  <p>No reports have been generated yet.</p>
+                  <Button variant="outline" className="mt-4" onClick={handleExportClick}>
+                    Generate Your First Report
                   </Button>
                 </div>
-                
-                <div className="border rounded-lg p-4 flex justify-between items-center">
-                  <div>
-                    <h3 className="font-medium">Inventory Status Report</h3>
-                    <p className="text-sm text-muted-foreground">Generated on May 15, 2023</p>
-                  </div>
-                  <Button variant="outline" size="sm">
-                    <Download className="h-4 w-4 mr-2" />
-                    Download
-                  </Button>
-                </div>
-                
-                <div className="border rounded-lg p-4 flex justify-between items-center">
-                  <div>
-                    <h3 className="font-medium">Customer Purchase Analysis</h3>
-                    <p className="text-sm text-muted-foreground">Generated on May 10, 2023</p>
-                  </div>
-                  <Button variant="outline" size="sm">
-                    <Download className="h-4 w-4 mr-2" />
-                    Download
-                  </Button>
-                </div>
-                
-                <div className="border rounded-lg p-4 flex justify-between items-center">
-                  <div>
-                    <h3 className="font-medium">Supplier Performance Report</h3>
-                    <p className="text-sm text-muted-foreground">Generated on May 5, 2023</p>
-                  </div>
-                  <Button variant="outline" size="sm">
-                    <Download className="h-4 w-4 mr-2" />
-                    Download
-                  </Button>
-                </div>
-              </div>
+              )}
             </CardContent>
-            <CardFooter>
-              <Button className="w-full">Generate New Report</Button>
-            </CardFooter>
           </Card>
         </TabsContent>
       </Tabs>
+      
+      {/* Export Report Dialog */}
+      <Dialog open={isExportDialogOpen} onOpenChange={setIsExportDialogOpen}>
+        <DialogContent className="sm:max-w-[525px]">
+          <DialogHeader>
+            <DialogTitle>Generate & Export Report</DialogTitle>
+            <DialogDescription>
+              Create a new report from your data and export it in your preferred format.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onExportSubmit)} className="space-y-4">
+              <FormField
+                control={form.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Report Title</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g. Monthly Sales Report" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="type"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Report Type</FormLabel>
+                      <Select 
+                        onValueChange={field.onChange} 
+                        defaultValue={field.value}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select report type" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="sales">Sales Report</SelectItem>
+                          <SelectItem value="inventory">Inventory Report</SelectItem>
+                          <SelectItem value="suppliers">Suppliers Report</SelectItem>
+                          <SelectItem value="customers">Customer Analysis</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={form.control}
+                  name="format"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Export Format</FormLabel>
+                      <Select 
+                        onValueChange={field.onChange} 
+                        defaultValue={field.value}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select format" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="pdf">PDF Document</SelectItem>
+                          <SelectItem value="excel">Excel Spreadsheet</SelectItem>
+                          <SelectItem value="csv">CSV File</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+              
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="startDate"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                      <FormLabel>Start Date (Optional)</FormLabel>
+                      <Popover open={startDateOpen} onOpenChange={setStartDateOpen}>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant="outline"
+                              className={`w-full justify-start text-left font-normal ${!field.value && "text-muted-foreground"}`}
+                            >
+                              <Calendar className="mr-2 h-4 w-4" />
+                              {field.value ? field.value.toLocaleDateString() : "Pick a date"}
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <CalendarComponent
+                            mode="single"
+                            selected={field.value}
+                            onSelect={(date) => {
+                              field.onChange(date);
+                              setStartDateOpen(false);
+                            }}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={form.control}
+                  name="endDate"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                      <FormLabel>End Date (Optional)</FormLabel>
+                      <Popover open={endDateOpen} onOpenChange={setEndDateOpen}>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant="outline"
+                              className={`w-full justify-start text-left font-normal ${!field.value && "text-muted-foreground"}`}
+                            >
+                              <Calendar className="mr-2 h-4 w-4" />
+                              {field.value ? field.value.toLocaleDateString() : "Pick a date"}
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <CalendarComponent
+                            mode="single"
+                            selected={field.value}
+                            onSelect={(date) => {
+                              field.onChange(date);
+                              setEndDateOpen(false);
+                            }}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+              
+              <DialogFooter className="pt-4">
+                <Button type="button" variant="outline" onClick={() => setIsExportDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit">Generate & Export</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

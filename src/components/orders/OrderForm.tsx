@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useFieldArray } from "react-hook-form";
@@ -70,14 +69,12 @@ const OrderForm: React.FC<OrderFormProps> = ({
     name: "items",
   });
   
-  // Calculate total when items change
   React.useEffect(() => {
     const items = form.watch("items");
     const total = items.reduce((sum, item) => sum + (item.quantity * item.price), 0);
     form.setValue("total", total);
   }, [form.watch("items")]);
   
-  // Handle product selection
   const handleProductSelect = (productId: string, index: number) => {
     const product = products.find(p => p.id === productId);
     if (product) {
@@ -87,15 +84,18 @@ const OrderForm: React.FC<OrderFormProps> = ({
   };
   
   const handleSubmitWithTotal = (data: OrderFormValues) => {
-    // Recalculate total before submitting and ensure all required fields are present
     const total = data.items.reduce((sum, item) => sum + (item.quantity * item.price), 0);
     
-    // Create a correctly typed OrderInput object
     const orderInput: OrderInput = {
       orderNumber: data.orderNumber,
       customerName: data.customerName,
       status: data.status,
-      items: data.items,
+      items: data.items.map(item => ({
+        productId: item.productId || '',
+        productName: item.productName || '',
+        quantity: item.quantity || 0,
+        price: item.price || 0,
+      })),
       total: total
     };
     
@@ -266,7 +266,6 @@ const OrderForm: React.FC<OrderFormProps> = ({
                 />
               </div>
               
-              {/* Hidden field for product name */}
               <input 
                 type="hidden" 
                 {...form.register(`items.${index}.productName`)} 
