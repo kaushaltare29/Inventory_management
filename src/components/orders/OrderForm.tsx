@@ -87,9 +87,19 @@ const OrderForm: React.FC<OrderFormProps> = ({
   };
   
   const handleSubmitWithTotal = (data: OrderFormValues) => {
-    // Recalculate total before submitting
+    // Recalculate total before submitting and ensure all required fields are present
     const total = data.items.reduce((sum, item) => sum + (item.quantity * item.price), 0);
-    onSubmit({ ...data, total });
+    
+    // Create a correctly typed OrderInput object
+    const orderInput: OrderInput = {
+      orderNumber: data.orderNumber,
+      customerName: data.customerName,
+      status: data.status,
+      items: data.items,
+      total: total
+    };
+    
+    onSubmit(orderInput);
   };
 
   return (
