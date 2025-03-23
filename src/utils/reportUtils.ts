@@ -113,7 +113,7 @@ export const generateReportData = async (options: ReportOptions, rawData: any[])
       return rawData.map(order => ({
         OrderID: order.orderNumber,
         Customer: order.customerName,
-        Date: order.date ? formatDate(new Date(order.date.seconds * 1000)) : "N/A",
+        Date: order.createdAt ? formatDate(new Date(order.createdAt.seconds * 1000)) : "N/A", // Changed from date to createdAt
         Total: `$${order.total.toFixed(2)}`,
         Status: order.status
       }));
@@ -124,7 +124,7 @@ export const generateReportData = async (options: ReportOptions, rawData: any[])
         SKU: product.sku || "N/A",
         Name: product.name,
         Category: product.category || "N/A",
-        Stock: product.stockQuantity,
+        Stock: product.quantity || 0, // Changed from stockQuantity to quantity
         Price: `$${product.price.toFixed(2)}`,
       }));
       

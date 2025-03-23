@@ -89,8 +89,8 @@ export const useReports = () => {
         const endTimestamp = Timestamp.fromDate(options.endDate);
         
         rawData = rawData.filter(item => {
-          if (!item.date) return false;
-          return item.date >= startTimestamp && item.date <= endTimestamp;
+          if (!item.createdAt) return false; // Changed from date to createdAt
+          return item.createdAt >= startTimestamp && item.createdAt <= endTimestamp;
         });
       }
       

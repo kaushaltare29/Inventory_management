@@ -66,6 +66,37 @@ import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 // COLORS for pie chart
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8'];
 
+// Sample data for fallback when no real data is available
+const defaultMonthlySalesData = [
+  { month: 'Jan', sales: 4000, expenses: 2400 },
+  { month: 'Feb', sales: 3000, expenses: 1398 },
+  { month: 'Mar', sales: 2000, expenses: 9800 },
+  { month: 'Apr', sales: 2780, expenses: 3908 },
+  { month: 'May', sales: 1890, expenses: 4800 },
+  { month: 'Jun', sales: 2390, expenses: 3800 },
+  { month: 'Jul', sales: 3490, expenses: 4300 },
+  { month: 'Aug', sales: 2000, expenses: 1500 },
+  { month: 'Sep', sales: 2500, expenses: 1700 },
+  { month: 'Oct', sales: 3000, expenses: 2000 },
+  { month: 'Nov', sales: 2500, expenses: 1800 },
+  { month: 'Dec', sales: 4000, expenses: 2500 }
+];
+
+const defaultCategorySalesData = [
+  { name: 'Electronics', value: 40 },
+  { name: 'Clothing', value: 30 },
+  { name: 'Home & Kitchen', value: 20 },
+  { name: 'Books', value: 10 }
+];
+
+const defaultTopSellingProducts = [
+  { id: '1', name: 'Smartphone XYZ', sales: 120, revenue: 24000 },
+  { id: '2', name: 'Laptop Pro', sales: 80, revenue: 96000 },
+  { id: '3', name: 'Wireless Headphones', sales: 200, revenue: 18000 },
+  { id: '4', name: 'Smart Watch', sales: 150, revenue: 22500 },
+  { id: '5', name: 'Bluetooth Speaker', sales: 100, revenue: 8000 }
+];
+
 // Schema for report generation form
 const reportFormSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters" }),
@@ -120,7 +151,7 @@ const Reports: React.FC = () => {
   
   // Transform order data for charts
   const transformOrdersToMonthlyData = () => {
-    if (!ordersData) return monthlySalesData; // Return mock data if no real data
+    if (!ordersData) return defaultMonthlySalesData; // Return mock data if no real data
     
     const monthlyData = new Array(12).fill(0).map((_, index) => ({
       month: new Date(0, index).toLocaleString('default', { month: 'short' }),
@@ -130,8 +161,8 @@ const Reports: React.FC = () => {
     
     // Aggregate orders by month
     ordersData.forEach(order => {
-      if (order.date) {
-        const orderDate = new Date(order.date.seconds * 1000);
+      if (order.createdAt) { // Changed from date to createdAt
+        const orderDate = new Date(order.createdAt.seconds * 1000);
         const monthIndex = orderDate.getMonth();
         
         // Add to sales for the month
@@ -147,7 +178,7 @@ const Reports: React.FC = () => {
   
   // Transform product data for pie chart
   const transformProductsForPieChart = () => {
-    if (!productsData) return categorySalesData; // Return mock data if no real data
+    if (!productsData) return defaultCategorySalesData; // Return mock data if no real data
     
     // Group products by category
     const categoryMap = new Map<string, number>();
@@ -167,17 +198,17 @@ const Reports: React.FC = () => {
   
   // Transform product data for top selling
   const transformProductsForTopSelling = () => {
-    if (!productsData) return topSellingProducts; // Return mock data if no real data
+    if (!productsData) return defaultTopSellingProducts; // Return mock data if no real data
     
     // Sort products by stock value (price * quantity) as a proxy for popularity
     return [...productsData]
-      .sort((a, b) => (b.price * b.stockQuantity) - (a.price * a.stockQuantity))
+      .sort((a, b) => (b.price * (b.quantity || 0)) - (a.price * (a.quantity || 0))) // Changed from stockQuantity to quantity
       .slice(0, 5)
       .map(product => ({
         id: product.id,
         name: product.name,
-        sales: product.stockQuantity,
-        revenue: product.price * product.stockQuantity
+        sales: product.quantity || 0, // Changed from stockQuantity to quantity
+        revenue: product.price * (product.quantity || 0) // Changed from stockQuantity to quantity
       }));
   };
   
