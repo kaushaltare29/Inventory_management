@@ -1,4 +1,3 @@
-
 import { 
   collection, 
   doc, 
@@ -131,19 +130,10 @@ export const productService = {
   },
   
   async getLowStockProducts(): Promise<Product[]> {
-    const productsRef = collection(db, "products");
-    const q = query(productsRef, where("stock", "<=", "lowStockThreshold"));
-    const snapshot = await getDocs(q);
+    const products = await this.getProducts();
     
-    return snapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        ...data,
-        createdAt: data.createdAt?.toDate() || new Date(),
-        updatedAt: data.updatedAt?.toDate() || new Date()
-      } as Product;
-    });
+    // Filter products where stock is less than or equal to lowStockThreshold
+    return products.filter(product => product.stock <= product.lowStockThreshold && product.stock > 0);
   }
 };
 

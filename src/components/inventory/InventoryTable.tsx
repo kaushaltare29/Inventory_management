@@ -18,7 +18,8 @@ import {
   MoreHorizontal, 
   Plus, 
   Search, 
-  Trash
+  Trash,
+  Loader2
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -27,120 +28,108 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import { useDeleteProduct } from "@/hooks/useFirestore";
+import { Product } from "@/services/firestoreService";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
-// Mock inventory data
-const mockInventory = [
-  {
-    id: "INV001",
-    name: "Wireless Headphones",
-    category: "Electronics",
-    stock: 45,
-    price: 89.99,
-    status: "In Stock",
-  },
-  {
-    id: "INV002",
-    name: "Smart Watch",
-    category: "Electronics",
-    stock: 18,
-    price: 199.99,
-    status: "In Stock",
-  },
-  {
-    id: "INV003",
-    name: "USB-C Cable",
-    category: "Accessories",
-    stock: 5,
-    price: 12.99,
-    status: "Low Stock",
-  },
-  {
-    id: "INV004",
-    name: "Bluetooth Speaker",
-    category: "Electronics",
-    stock: 0,
-    price: 59.99,
-    status: "Out of Stock",
-  },
-  {
-    id: "INV005",
-    name: "Laptop Stand",
-    category: "Accessories",
-    stock: 22,
-    price: 34.99,
-    status: "In Stock",
-  },
-  {
-    id: "INV006",
-    name: "Wireless Mouse",
-    category: "Peripherals",
-    stock: 3,
-    price: 24.99,
-    status: "Low Stock",
-  },
-  {
-    id: "INV007",
-    name: "4K Monitor",
-    category: "Peripherals",
-    stock: 12,
-    price: 349.99,
-    status: "In Stock",
-  },
-  {
-    id: "INV008",
-    name: "Mechanical Keyboard",
-    category: "Peripherals",
-    stock: 8,
-    price: 129.99,
-    status: "In Stock",
-  },
-];
+interface InventoryTableProps {
+  products?: Product[];
+  isLoading: boolean;
+  onEdit: (product: Product) => void;
+}
 
-export const InventoryTable: React.FC = () => {
+export const InventoryTable: React.FC<InventoryTableProps> = ({ 
+  products = [], 
+  isLoading,
+  onEdit
+}) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 5;
+  const [deleteProductId, setDeleteProductId] = useState<string | null>(null);
+  const itemsPerPage = 10;
   
-  // Filter inventory based on search term
-  const filteredInventory = mockInventory.filter((item) =>
-    item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.category.toLowerCase().includes(searchTerm.toLowerCase())
+  const { mutate: deleteProduct, isPending: isDeleting } = useDeleteProduct();
+  
+  // Filter products based on search term
+  const filteredProducts = products.filter((product) =>
+    product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    product.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    product.sku.toLowerCase().includes(searchTerm.toLowerCase())
   );
   
   // Pagination logic
-  const totalPages = Math.ceil(filteredInventory.length / itemsPerPage);
+  const totalPages = Math.ceil(filteredProducts.length / itemsPerPage);
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-  const currentItems = filteredInventory.slice(indexOfFirstItem, indexOfLastItem);
+  const currentItems = filteredProducts.slice(indexOfFirstItem, indexOfLastItem);
   
   const handlePageChange = (page: number) => {
     setCurrentPage(page);
   };
   
+  const confirmDelete = (id: string) => {
+    setDeleteProductId(id);
+  };
+  
+  const handleDelete = () => {
+    if (deleteProductId) {
+      deleteProduct(deleteProductId, {
+        onSuccess: () => {
+          setDeleteProductId(null);
+        },
+        onError: (error) => {
+          toast.error(`Error deleting product: ${error instanceof Error ? error.message : "Unknown error"}`);
+        }
+      });
+    }
+  };
+  
+  const closeDeleteDialog = () => {
+    setDeleteProductId(null);
+  };
+  
+  const getStockStatus = (stock: number, threshold: number) => {
+    if (stock === 0) return { label: "Out of Stock", variant: "destructive" as const };
+    if (stock <= threshold) return { label: "Low Stock", variant: "outline" as const };
+    return { label: "In Stock", variant: "default" as const };
+  };
+  
+  if (isLoading) {
+    return (
+      <div className="flex justify-center items-center p-20 border rounded-md">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+  
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row justify-between gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search inventory..."
-            className="pl-9"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-        <Button className="flex items-center gap-2">
-          <Plus className="h-4 w-4" />
-          <span>Add Product</span>
-        </Button>
+      <div className="relative w-full max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input
+          placeholder="Search products..."
+          className="pl-9"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
       </div>
       
       <div className="border rounded-md">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-[100px]">ID</TableHead>
               <TableHead>Product Name</TableHead>
+              <TableHead>SKU</TableHead>
               <TableHead>Category</TableHead>
               <TableHead className="text-right">
                 <div className="flex items-center justify-end">
@@ -155,52 +144,51 @@ export const InventoryTable: React.FC = () => {
           </TableHeader>
           <TableBody>
             {currentItems.length > 0 ? (
-              currentItems.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-medium">{item.id}</TableCell>
-                  <TableCell>{item.name}</TableCell>
-                  <TableCell>{item.category}</TableCell>
-                  <TableCell className="text-right">{item.stock}</TableCell>
-                  <TableCell className="text-right">${item.price.toFixed(2)}</TableCell>
-                  <TableCell>
-                    <Badge 
-                      variant={
-                        item.status === "In Stock" 
-                          ? "default" 
-                          : item.status === "Low Stock" 
-                            ? "outline" 
-                            : "destructive"
-                      }
-                    >
-                      {item.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                          <MoreHorizontal className="h-4 w-4" />
-                          <span className="sr-only">Open menu</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem className="flex items-center">
-                          <Edit className="mr-2 h-4 w-4" />
-                          <span>Edit</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem className="flex items-center text-destructive">
-                          <Trash className="mr-2 h-4 w-4" />
-                          <span>Delete</span>
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))
+              currentItems.map((product) => {
+                const status = getStockStatus(product.stock, product.lowStockThreshold);
+                
+                return (
+                  <TableRow key={product.id}>
+                    <TableCell className="font-medium">{product.name}</TableCell>
+                    <TableCell>{product.sku}</TableCell>
+                    <TableCell>{product.category}</TableCell>
+                    <TableCell className="text-right">{product.stock}</TableCell>
+                    <TableCell className="text-right">${product.price.toFixed(2)}</TableCell>
+                    <TableCell>
+                      <Badge variant={status.variant}>
+                        {status.label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
+                            <span className="sr-only">Open menu</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => onEdit(product)} className="flex items-center">
+                            <Edit className="mr-2 h-4 w-4" />
+                            <span>Edit</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem 
+                            onClick={() => confirmDelete(product.id)} 
+                            className="flex items-center text-destructive"
+                          >
+                            <Trash className="mr-2 h-4 w-4" />
+                            <span>Delete</span>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             ) : (
               <TableRow>
                 <TableCell colSpan={7} className="h-24 text-center">
-                  No products found.
+                  {searchTerm ? "No products found matching your search." : "No products found."}
                 </TableCell>
               </TableRow>
             )}
@@ -209,10 +197,10 @@ export const InventoryTable: React.FC = () => {
       </div>
       
       {/* Pagination */}
-      {filteredInventory.length > 0 && (
+      {filteredProducts.length > itemsPerPage && (
         <div className="flex items-center justify-between">
           <div className="text-sm text-muted-foreground">
-            Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredInventory.length)} of {filteredInventory.length} items
+            Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredProducts.length)} of {filteredProducts.length} products
           </div>
           <div className="flex items-center space-x-2">
             <Button
@@ -223,15 +211,15 @@ export const InventoryTable: React.FC = () => {
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            {[...Array(totalPages)].map((_, index) => (
+            {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map((page) => (
               <Button
-                key={index}
-                variant={currentPage === index + 1 ? "default" : "outline"}
+                key={page}
+                variant={currentPage === page ? "default" : "outline"}
                 size="icon"
-                onClick={() => handlePageChange(index + 1)}
+                onClick={() => handlePageChange(page)}
                 className="h-8 w-8"
               >
-                {index + 1}
+                {page}
               </Button>
             ))}
             <Button
@@ -245,6 +233,25 @@ export const InventoryTable: React.FC = () => {
           </div>
         </div>
       )}
+      
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={!!deleteProductId} onOpenChange={closeDeleteDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the product from your inventory.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground">
+              {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

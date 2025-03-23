@@ -1,16 +1,43 @@
 
-import React from "react";
+import React, { useState } from "react";
 import { InventoryTable } from "@/components/inventory/InventoryTable";
 import { Button } from "@/components/ui/button";
 import { 
   PlusCircle, 
   Download,
-  Filter
+  Filter,
+  Loader2
 } from "lucide-react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useProducts, useLowStockProducts } from "@/hooks/useFirestore";
+import ProductDialog from "@/components/inventory/ProductDialog";
+import { ProductInput } from "@/services/firestoreService";
 
 const Inventory: React.FC = () => {
+  const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<(ProductInput & { id: string }) | undefined>(undefined);
+  
+  const { data: products, isLoading: productsLoading } = useProducts();
+  const { data: lowStockProducts, isLoading: lowStockLoading } = useLowStockProducts();
+  
+  const handleAddProduct = () => {
+    setSelectedProduct(undefined);
+    setIsProductDialogOpen(true);
+  };
+  
+  const handleEditProduct = (product: ProductInput & { id: string }) => {
+    setSelectedProduct(product);
+    setIsProductDialogOpen(true);
+  };
+  
+  const closeProductDialog = () => {
+    setIsProductDialogOpen(false);
+  };
+  
+  // Filter out-of-stock products
+  const outOfStockProducts = products?.filter(product => product.stock === 0) || [];
+  
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -19,7 +46,7 @@ const Inventory: React.FC = () => {
           <p className="text-muted-foreground">Manage your product inventory, track stock levels, and more.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button>
+          <Button onClick={handleAddProduct}>
             <PlusCircle className="mr-2 h-4 w-4" />
             Add Product
           </Button>
@@ -33,8 +60,14 @@ const Inventory: React.FC = () => {
       <Tabs defaultValue="all" className="w-full">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <TabsList>
-            <TabsTrigger value="all">All Products</TabsTrigger>
-            <TabsTrigger value="low-stock">Low Stock</TabsTrigger>
+            <TabsTrigger value="all">
+              All Products
+              {productsLoading && <Loader2 className="ml-2 h-3 w-3 animate-spin" />}
+            </TabsTrigger>
+            <TabsTrigger value="low-stock">
+              Low Stock
+              {lowStockLoading && <Loader2 className="ml-2 h-3 w-3 animate-spin" />}
+            </TabsTrigger>
             <TabsTrigger value="out-of-stock">Out of Stock</TabsTrigger>
           </TabsList>
           
@@ -45,31 +78,41 @@ const Inventory: React.FC = () => {
         </div>
         
         <TabsContent value="all" className="space-y-4">
-          <InventoryTable />
+          <InventoryTable 
+            products={products} 
+            isLoading={productsLoading} 
+            onEdit={handleEditProduct} 
+          />
         </TabsContent>
         
         <TabsContent value="low-stock">
-          <Card>
-            <CardHeader>
-              <CardTitle>Low Stock Items</CardTitle>
-              <CardDescription>
-                View and manage all items with low stock levels.
-              </CardDescription>
-            </CardHeader>
-          </Card>
+          {lowStockLoading ? (
+            <div className="flex justify-center items-center p-8">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : (
+            <InventoryTable 
+              products={lowStockProducts} 
+              isLoading={lowStockLoading} 
+              onEdit={handleEditProduct} 
+            />
+          )}
         </TabsContent>
         
         <TabsContent value="out-of-stock">
-          <Card>
-            <CardHeader>
-              <CardTitle>Out of Stock Items</CardTitle>
-              <CardDescription>
-                View and manage all items that are currently out of stock.
-              </CardDescription>
-            </CardHeader>
-          </Card>
+          <InventoryTable 
+            products={outOfStockProducts} 
+            isLoading={productsLoading} 
+            onEdit={handleEditProduct} 
+          />
         </TabsContent>
       </Tabs>
+      
+      <ProductDialog 
+        isOpen={isProductDialogOpen} 
+        onClose={closeProductDialog} 
+        product={selectedProduct} 
+      />
     </div>
   );
 };
