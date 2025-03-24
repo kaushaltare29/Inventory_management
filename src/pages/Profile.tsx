@@ -1,276 +1,214 @@
 
 import React from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
+import { Box, Edit, Mail, Phone, ShoppingCart, Star, User } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useProducts, useOrders } from "@/hooks/useFirestore";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { ArrowRight, Box, FileText, Loader2, Package, ShoppingBag, User } from "lucide-react";
 
-const Profile: React.FC = () => {
+const Profile = () => {
   const { user } = useAuth();
   const { data: products, isLoading: productsLoading } = useProducts();
   const { data: orders, isLoading: ordersLoading } = useOrders();
   
-  // Get recent products (last 5)
-  const recentProducts = products 
-    ? [...products].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 5)
-    : [];
-    
-  // Get recent orders (last 5)
-  const recentOrders = orders 
-    ? [...orders].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 5)
-    : [];
-    
-  if (!user) {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <p className="text-muted-foreground">Please log in to view your profile.</p>
-      </div>
-    );
-  }
+  // Get initial letter for avatar fallback
+  const getInitials = () => {
+    if (!user?.name) return "U";
+    return user.name
+      .split(" ")
+      .map(part => part[0])
+      .join("")
+      .toUpperCase()
+      .substring(0, 2);
+  };
+  
+  // Format join date 
+  const formatDate = (date: Date | null | undefined) => {
+    if (!date) return "N/A";
+    return date.toLocaleDateString('en-US', { 
+      month: 'long', 
+      day: 'numeric', 
+      year: 'numeric' 
+    });
+  };
+  
+  const recentProducts = products?.slice(0, 5) || [];
+  const recentOrders = orders?.slice(0, 5) || [];
   
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold tracking-tight">My Profile</h1>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">My Profile</h1>
+          <p className="text-muted-foreground">Manage your profile and view your activity</p>
+        </div>
+        <div>
+          <Button>
+            <Edit className="mr-2 h-4 w-4" />
+            Edit Profile
+          </Button>
+        </div>
       </div>
       
-      <div className="grid gap-6 md:grid-cols-3">
-        {/* User Info Card */}
-        <Card className="md:col-span-1">
-          <CardHeader className="space-y-1">
-            <CardTitle className="text-2xl">User Information</CardTitle>
-            <CardDescription>Your account details</CardDescription>
+      <div className="grid gap-6 md:grid-cols-7">
+        {/* User Profile Overview */}
+        <Card className="md:col-span-3">
+          <CardHeader className="flex flex-row items-center gap-4">
+            <Avatar className="h-14 w-14">
+              <AvatarImage src="" alt={user?.name || "User"} />
+              <AvatarFallback className="text-lg">{getInitials()}</AvatarFallback>
+            </Avatar>
+            <div>
+              <CardTitle>{user?.name || "User Name"}</CardTitle>
+              <CardDescription>{user?.role || "User Role"}</CardDescription>
+            </div>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-center py-4">
-              <div className="relative">
-                <div className="h-24 w-24 rounded-full bg-muted flex items-center justify-center">
-                  <User className="h-12 w-12 text-muted-foreground" />
+          <CardContent>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-muted-foreground" />
+                  <p>{user?.email || "email@example.com"}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Phone className="h-4 w-4 text-muted-foreground" />
+                  <p>{user?.phone || "Not provided"}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <User className="h-4 w-4 text-muted-foreground" />
+                  <p>Member since {formatDate(new Date())}</p>
+                </div>
+              </div>
+              
+              <Separator />
+              
+              <div>
+                <h3 className="font-medium text-sm mb-2">User Stats</h3>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="bg-muted/40 p-3 rounded-md text-center">
+                    <p className="text-2xl font-bold">{recentOrders.length}</p>
+                    <p className="text-xs text-muted-foreground">Orders</p>
+                  </div>
+                  <div className="bg-muted/40 p-3 rounded-md text-center">
+                    <p className="text-2xl font-bold">{recentProducts.length}</p>
+                    <p className="text-xs text-muted-foreground">Products</p>
+                  </div>
+                  <div className="bg-muted/40 p-3 rounded-md text-center">
+                    <p className="text-2xl font-bold">₹{recentOrders.reduce((sum, order) => sum + (order.totalAmount || 0), 0).toLocaleString()}</p>
+                    <p className="text-xs text-muted-foreground">Total Spent</p>
+                  </div>
                 </div>
               </div>
             </div>
-            
-            <div className="space-y-2">
-              <div className="flex flex-col">
-                <span className="text-sm text-muted-foreground">Name</span>
-                <span className="font-medium">{user.name}</span>
-              </div>
-              
-              <div className="flex flex-col">
-                <span className="text-sm text-muted-foreground">Email</span>
-                <span className="font-medium">{user.email}</span>
-              </div>
-              
-              <div className="flex flex-col">
-                <span className="text-sm text-muted-foreground">Role</span>
-                <Badge variant="outline" className="w-fit mt-1">
-                  {user.role || "User"}
-                </Badge>
-              </div>
-              
-              <div className="flex flex-col">
-                <span className="text-sm text-muted-foreground">Member Since</span>
-                <span className="font-medium">
-                  {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "N/A"}
-                </span>
-              </div>
-            </div>
           </CardContent>
-          <CardFooter>
-            <Button variant="outline" className="w-full">Edit Profile</Button>
-          </CardFooter>
         </Card>
         
-        {/* Overview Tabs */}
-        <Card className="md:col-span-2">
-          <Tabs defaultValue="products" className="w-full">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle>Activity Overview</CardTitle>
-                <TabsList>
-                  <TabsTrigger value="products">
-                    <Package className="h-4 w-4 mr-2" />
-                    Products
-                  </TabsTrigger>
-                  <TabsTrigger value="orders">
-                    <ShoppingBag className="h-4 w-4 mr-2" />
-                    Orders
-                  </TabsTrigger>
-                </TabsList>
-              </div>
-              <CardDescription>
-                View your recent products and orders
-              </CardDescription>
-            </CardHeader>
-            
-            <CardContent>
-              <TabsContent value="products" className="mt-0">
+        {/* Activity Tabs */}
+        <Card className="md:col-span-4">
+          <CardHeader>
+            <CardTitle>Activity Overview</CardTitle>
+            <CardDescription>View your recent products and orders</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Tabs defaultValue="products">
+              <TabsList className="mb-4 w-full grid grid-cols-2">
+                <TabsTrigger value="products" className="flex items-center gap-2">
+                  <Box className="h-4 w-4" />
+                  Products
+                </TabsTrigger>
+                <TabsTrigger value="orders" className="flex items-center gap-2">
+                  <ShoppingCart className="h-4 w-4" />
+                  Orders
+                </TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="products">
                 {productsLoading ? (
                   <div className="flex justify-center py-8">
-                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                    <p>Loading products...</p>
                   </div>
                 ) : recentProducts.length > 0 ? (
-                  <div className="rounded-md border">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Name</TableHead>
-                          <TableHead>Category</TableHead>
-                          <TableHead className="text-right">Stock</TableHead>
-                          <TableHead className="text-right">Price</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {recentProducts.map((product) => (
-                          <TableRow key={product.id}>
-                            <TableCell className="font-medium">{product.name}</TableCell>
-                            <TableCell>{product.category}</TableCell>
-                            <TableCell className="text-right">{product.stock}</TableCell>
-                            <TableCell className="text-right">₹{product.price.toFixed(2)}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                  <div className="space-y-4">
+                    {recentProducts.map((product) => (
+                      <div key={product.id} className="flex items-center gap-3 p-3 rounded-md border">
+                        <div className="h-10 w-10 bg-muted/30 rounded flex items-center justify-center">
+                          <Box className="h-5 w-5" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium truncate">{product.name}</p>
+                          <p className="text-sm text-muted-foreground truncate">
+                            {product.category} • {product.sku}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold">₹{product.price?.toLocaleString()}</p>
+                          <Badge variant={product.stock > 10 ? "outline" : "destructive"} className="mt-1">
+                            {product.stock} in stock
+                          </Badge>
+                        </div>
+                      </div>
+                    ))}
+                    <Button variant="outline" className="w-full">
+                      View All Products
+                    </Button>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center py-8 text-center">
                     <Box className="h-12 w-12 text-muted-foreground opacity-50" />
-                    <h3 className="mt-4 text-lg font-medium">No products found</h3>
-                    <p className="text-sm text-muted-foreground">You haven't added any products yet.</p>
+                    <h3 className="mt-4 text-lg font-medium">No products yet</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Products you add will appear here
+                    </p>
                   </div>
                 )}
               </TabsContent>
               
-              <TabsContent value="orders" className="mt-0">
+              <TabsContent value="orders">
                 {ordersLoading ? (
                   <div className="flex justify-center py-8">
-                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                    <p>Loading orders...</p>
                   </div>
                 ) : recentOrders.length > 0 ? (
-                  <div className="rounded-md border">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Order #</TableHead>
-                          <TableHead>Customer</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead className="text-right">Total</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {recentOrders.map((order) => (
-                          <TableRow key={order.id}>
-                            <TableCell className="font-medium">{order.orderNumber}</TableCell>
-                            <TableCell>{order.customerName}</TableCell>
-                            <TableCell>
-                              <Badge 
-                                variant={
-                                  order.status === "Delivered" ? "default" : 
-                                  order.status === "Shipped" ? "secondary" :
-                                  order.status === "Cancelled" ? "destructive" : "outline"
-                                }
-                              >
-                                {order.status}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">₹{order.total.toFixed(2)}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                  <div className="space-y-4">
+                    {recentOrders.map((order) => (
+                      <div key={order.id} className="flex items-center gap-3 p-3 rounded-md border">
+                        <div className="h-10 w-10 bg-muted/30 rounded flex items-center justify-center">
+                          <ShoppingCart className="h-5 w-5" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium truncate">Order #{order.orderNumber || order.id?.substring(0, 8)}</p>
+                          <p className="text-sm text-muted-foreground truncate">
+                            {order.items?.length || 0} items • {order.createdAt?.toDate ? formatDate(order.createdAt.toDate()) : 'No date'}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold">₹{order.totalAmount?.toLocaleString()}</p>
+                          <Badge className="mt-1" variant={order.status === 'completed' ? 'outline' : 'secondary'}>
+                            {order.status || 'Processing'}
+                          </Badge>
+                        </div>
+                      </div>
+                    ))}
+                    <Button variant="outline" className="w-full">
+                      View All Orders
+                    </Button>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center py-8 text-center">
-                    <FileText className="h-12 w-12 text-muted-foreground opacity-50" />
-                    <h3 className="mt-4 text-lg font-medium">No orders found</h3>
-                    <p className="text-sm text-muted-foreground">You haven't created any orders yet.</p>
+                    <ShoppingCart className="h-12 w-12 text-muted-foreground opacity-50" />
+                    <h3 className="mt-4 text-lg font-medium">No orders yet</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Orders you place will appear here
+                    </p>
                   </div>
                 )}
               </TabsContent>
-            </CardContent>
-            
-            <CardFooter className="flex justify-between">
-              <TabsContent value="products" className="w-full mt-0">
-                <Button variant="outline" className="w-full flex items-center justify-center">
-                  View All Products
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-              </TabsContent>
-              
-              <TabsContent value="orders" className="w-full mt-0">
-                <Button variant="outline" className="w-full flex items-center justify-center">
-                  View All Orders
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-              </TabsContent>
-            </CardFooter>
-          </Tabs>
-        </Card>
-      </div>
-      
-      {/* Statistics Section */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Products</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {productsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : products?.length || 0}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Items in your inventory
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Orders</CardTitle>
-            <ShoppingBag className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {ordersLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : orders?.length || 0}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Orders processed
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Revenue</CardTitle>
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              className="h-4 w-4 text-muted-foreground"
-            >
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {ordersLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                `₹${orders?.reduce((sum, order) => sum + order.total, 0).toFixed(2) || "0.00"}`
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Total sales amount
-            </p>
+            </Tabs>
           </CardContent>
         </Card>
       </div>
