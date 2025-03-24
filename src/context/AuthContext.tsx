@@ -6,18 +6,17 @@ import {
   signInWithEmailAndPassword, 
   signOut,
   onAuthStateChanged,
+  User as FirebaseUser,
   updateProfile
 } from "firebase/auth";
-import { doc, setDoc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 
-export type User = {
+type User = {
   id: string;
   name: string;
   email: string;
   role: "admin" | "employee";
-  phone?: string;
-  jobTitle?: string;
 };
 
 type AuthContextType = {
@@ -27,7 +26,6 @@ type AuthContextType = {
   signup: (name: string, email: string, password: string) => Promise<boolean>;
   logout: () => void;
   isAuthenticated: boolean;
-  updateUserProfile: (data: Partial<User>) => Promise<boolean>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -51,9 +49,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             id: firebaseUser.uid,
             name: firebaseUser.displayName || "",
             email: firebaseUser.email || "",
-            role: userData?.role || "employee",
-            phone: userData?.phone || "",
-            jobTitle: userData?.jobTitle || ""
+            role: userData?.role || "employee"
           });
         } catch (error) {
           console.error("Error fetching user data:", error);
@@ -125,28 +121,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const updateUserProfile = async (data: Partial<User>): Promise<boolean> => {
-    if (!user?.id) return false;
-    
-    try {
-      // Update user document in Firestore
-      await updateDoc(doc(db, "users", user.id), {
-        ...data,
-        updatedAt: new Date()
-      });
-      
-      // Update local user state
-      setUser(prev => prev ? { ...prev, ...data } : null);
-      
-      toast.success("Profile updated successfully!");
-      return true;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Error updating profile";
-      toast.error(errorMessage);
-      return false;
-    }
-  };
-
   const logout = async () => {
     try {
       await signOut(auth);
@@ -166,7 +140,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         signup,
         logout,
         isAuthenticated: !!user,
-        updateUserProfile
       }}
     >
       {children}

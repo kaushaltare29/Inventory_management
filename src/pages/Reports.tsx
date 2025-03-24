@@ -1,273 +1,305 @@
-
 import React, { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { DateRange } from "react-day-picker";
-import { CalendarIcon, Download, BarChart, LineChart, PieChart } from "lucide-react";
-import { useReports } from "@/hooks/useReports";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useForm } from "react-hook-form";
 import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CalendarIcon, Download, FileText, Loader2 } from "lucide-react";
 import { format } from "date-fns";
-import { toast } from "sonner";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-
-// Define valid report format types 
-type ReportFormat = "pdf" | "excel" | "csv";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useProducts, useOrders, useSuppliers } from "@/hooks/useFirestore";
+import { exportReport, generateReportData } from "@/utils/reportUtils";
+import { ReportOptions, ReportType } from "@/utils/reportUtils";
 
 const Reports = () => {
-  const [activeTab, setActiveTab] = useState("sales");
-  const [reportType, setReportType] = useState("daily");
-  const [reportFormat, setReportFormat] = useState<ReportFormat>("pdf");
-  const [dateRange, setDateRange] = useState<DateRange | undefined>({
-    from: new Date(new Date().setDate(new Date().getDate() - 30)),
-    to: new Date(),
-  });
+  const [reportType, setReportType] = useState<ReportType>("sales");
+  const [startDate, setStartDate] = useState<Date>();
+  const [endDate, setEndDate] = useState<Date>();
+  const [exportFormat, setExportFormat] = useState("pdf");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [reportData, setReportData] = useState<any[]>([]);
   
-  const { 
-    salesData, 
-    inventoryData, 
-    supplierData, 
-    isLoading, 
-    generateReport 
-  } = useReports();
+  const { data: products, isLoading: productsLoading } = useProducts();
+  const { data: orders, isLoading: ordersLoading } = useOrders();
+  const { data: suppliers, isLoading: suppliersLoading } = useSuppliers();
   
-  const handleGenerateReport = () => {
-    if (!dateRange?.from || !dateRange?.to) {
-      toast.error("Please select a date range");
-      return;
+  const { register, handleSubmit, formState: { errors } } = useForm();
+  
+  const isLoading = productsLoading || ordersLoading || suppliersLoading;
+  
+  const getReportTitle = () => {
+    switch (reportType) {
+      case "sales":
+        return "Sales Report";
+      case "inventory":
+        return "Inventory Report";
+      case "suppliers":
+        return "Suppliers Report";
+      case "customers":
+        return "Customers Report";
+      default:
+        return "Report";
     }
+  };
+  
+  const getRawDataForReportType = () => {
+    switch (reportType) {
+      case "sales":
+        return orders || [];
+      case "inventory":
+        return products || [];
+      case "suppliers":
+        return suppliers || [];
+      case "customers":
+        return []; // Would be customers data when available
+      default:
+        return [];
+    }
+  };
+  
+  const filterDataByDateRange = (data: any[]) => {
+    if (!startDate && !endDate) return data;
     
-    generateReport({
-      type: activeTab,
-      dateRange,
-      format: reportFormat,
-      reportType,
+    return data.filter(item => {
+      // Handle createdAt which might be a Firestore timestamp or a Date
+      let itemDate;
+      if (item.createdAt?.toDate) {
+        itemDate = item.createdAt.toDate();
+      } else if (item.createdAt instanceof Date) {
+        itemDate = item.createdAt;
+      } else {
+        return true; // Include items without dates
+      }
+      
+      const itemTime = itemDate.getTime();
+      
+      if (startDate && endDate) {
+        return itemTime >= startDate.getTime() && itemTime <= endDate.getTime();
+      } else if (startDate) {
+        return itemTime >= startDate.getTime();
+      } else if (endDate) {
+        return itemTime <= endDate.getTime();
+      }
+      
+      return true;
     });
+  };
+  
+  const generateReport = async () => {
+    setIsGenerating(true);
+    
+    try {
+      const rawData = getRawDataForReportType();
+      const filteredData = filterDataByDateRange(rawData);
+      
+      const reportOptions: ReportOptions = {
+        type: reportType,
+        title: getReportTitle(),
+        startDate,
+        endDate,
+        format: exportFormat
+      };
+      
+      const formattedData = await generateReportData(reportOptions, filteredData);
+      setReportData(formattedData);
+    } catch (error) {
+      console.error("Error generating report:", error);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+  
+  const handleExport = () => {
+    const reportOptions: ReportOptions = {
+      format: exportFormat,
+      type: reportType,
+      title: getReportTitle(),
+      startDate,
+      endDate
+    };
+    
+    exportReport(reportData, reportOptions);
   };
   
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
-          <p className="text-muted-foreground">
-            Generate and analyze business reports
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                className="justify-start text-left font-normal w-[240px]"
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {dateRange?.from ? (
-                  dateRange.to ? (
-                    <>
-                      {format(dateRange.from, "LLL dd, y")} -{" "}
-                      {format(dateRange.to, "LLL dd, y")}
-                    </>
-                  ) : (
-                    format(dateRange.from, "LLL dd, y")
-                  )
-                ) : (
-                  <span>Pick a date range</span>
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="end">
-              <Calendar
-                initialFocus
-                mode="range"
-                defaultMonth={dateRange?.from}
-                selected={dateRange}
-                onSelect={setDateRange}
-                numberOfMonths={2}
-              />
-            </PopoverContent>
-          </Popover>
-          
-          <Select 
-            value={reportFormat} 
-            onValueChange={(value) => setReportFormat(value as ReportFormat)}
-          >
-            <SelectTrigger className="w-[120px]">
-              <SelectValue placeholder="Format" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="pdf">PDF</SelectItem>
-              <SelectItem value="excel">Excel</SelectItem>
-              <SelectItem value="csv">CSV</SelectItem>
-            </SelectContent>
-          </Select>
-          
-          <Button onClick={handleGenerateReport}>
-            <Download className="mr-2 h-4 w-4" />
-            Export
-          </Button>
+          <p className="text-muted-foreground">Generate reports for your business analytics</p>
         </div>
       </div>
       
-      <Tabs 
-        defaultValue="sales" 
-        value={activeTab} 
-        onValueChange={setActiveTab}
-        className="space-y-4"
-      >
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="sales" className="flex items-center gap-2">
-            <BarChart className="h-4 w-4" />
-            Sales Reports
-          </TabsTrigger>
-          <TabsTrigger value="inventory" className="flex items-center gap-2">
-            <LineChart className="h-4 w-4" />
-            Inventory Reports
-          </TabsTrigger>
-          <TabsTrigger value="supplier" className="flex items-center gap-2">
-            <PieChart className="h-4 w-4" />
-            Supplier Reports
-          </TabsTrigger>
-        </TabsList>
-        
-        <div className="grid gap-4 grid-cols-1 md:grid-cols-4">
-          <Card className="md:col-span-1">
-            <CardHeader>
-              <CardTitle className="text-lg">Report Options</CardTitle>
-              <CardDescription>Configure your report</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label>Report Type</Label>
-                  <Select 
-                    value={reportType} 
-                    onValueChange={setReportType}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select report type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="daily">Daily</SelectItem>
-                      <SelectItem value="weekly">Weekly</SelectItem>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                      <SelectItem value="custom">Custom</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                {activeTab === "sales" && (
-                  <div className="space-y-2">
-                    <Label>Sales Category</Label>
-                    <Select defaultValue="all">
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select category" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Categories</SelectItem>
-                        <SelectItem value="electronics">Electronics</SelectItem>
-                        <SelectItem value="clothing">Clothing</SelectItem>
-                        <SelectItem value="groceries">Groceries</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                
-                {activeTab === "inventory" && (
-                  <div className="space-y-2">
-                    <Label>Stock Status</Label>
-                    <Select defaultValue="all">
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Stock</SelectItem>
-                        <SelectItem value="low">Low Stock</SelectItem>
-                        <SelectItem value="out">Out of Stock</SelectItem>
-                        <SelectItem value="excess">Excess Stock</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                
-                {activeTab === "supplier" && (
-                  <div className="space-y-2">
-                    <Label>Supplier Group</Label>
-                    <Select defaultValue="all">
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select group" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Suppliers</SelectItem>
-                        <SelectItem value="active">Active Suppliers</SelectItem>
-                        <SelectItem value="inactive">Inactive Suppliers</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                
-                <Button 
-                  onClick={handleGenerateReport} 
-                  className="w-full"
-                  disabled={isLoading}
-                >
-                  {isLoading ? "Generating..." : "Generate Report"}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-          
-          <Card className="md:col-span-3">
-            <CardHeader>
-              <CardTitle className="text-lg">
-                {activeTab === "sales" 
-                  ? "Sales Overview" 
-                  : activeTab === "inventory" 
-                    ? "Inventory Overview" 
-                    : "Supplier Overview"}
-              </CardTitle>
-              <CardDescription>
-                {activeTab === "sales" 
-                  ? "View and analyze your sales data" 
-                  : activeTab === "inventory" 
-                    ? "Track your inventory levels and movements" 
-                    : "Monitor your supplier relationships"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <div className="flex justify-center items-center h-60">
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="h-8 w-8 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
-                    <p className="text-sm text-muted-foreground">Loading report data...</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="h-80 flex items-center justify-center bg-muted/20 rounded-md">
-                  <p className="text-muted-foreground">
-                    Select options and generate a report to see data visualization here
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-        
-        <Card>
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <Card className="col-span-full lg:col-span-1">
           <CardHeader>
-            <CardTitle className="text-lg">Report History</CardTitle>
-            <CardDescription>Previously generated reports</CardDescription>
+            <CardTitle>Generate Report</CardTitle>
+            <CardDescription>Select options to generate your report</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="text-center py-8 text-muted-foreground">
-              You haven't generated any reports yet.
-            </div>
+            <form onSubmit={handleSubmit(generateReport)} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="reportType">Report Type</Label>
+                <Select 
+                  value={reportType} 
+                  onValueChange={(value) => setReportType(value as ReportType)}
+                >
+                  <SelectTrigger id="reportType">
+                    <SelectValue placeholder="Select report type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sales">Sales Report</SelectItem>
+                    <SelectItem value="inventory">Inventory Report</SelectItem>
+                    <SelectItem value="suppliers">Suppliers Report</SelectItem>
+                    <SelectItem value="customers">Customers Report</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Date Range</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant={"outline"}
+                        className={cn(
+                          "justify-start text-left font-normal",
+                          !startDate && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {startDate ? format(startDate, "PPP") : "Start Date"}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                      <Calendar
+                        mode="single"
+                        selected={startDate}
+                        onSelect={setStartDate}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant={"outline"}
+                        className={cn(
+                          "justify-start text-left font-normal",
+                          !endDate && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {endDate ? format(endDate, "PPP") : "End Date"}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                      <Calendar
+                        mode="single"
+                        selected={endDate}
+                        onSelect={setEndDate}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="exportFormat">Export Format</Label>
+                <Select 
+                  value={exportFormat} 
+                  onValueChange={setExportFormat}
+                >
+                  <SelectTrigger id="exportFormat">
+                    <SelectValue placeholder="Select export format" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pdf">PDF</SelectItem>
+                    <SelectItem value="excel">Excel</SelectItem>
+                    <SelectItem value="csv">CSV</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <Button type="submit" className="w-full" disabled={isGenerating || isLoading}>
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  "Generate Report"
+                )}
+              </Button>
+            </form>
           </CardContent>
         </Card>
-      </Tabs>
+        
+        <Card className="col-span-full lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>{getReportTitle()}</CardTitle>
+              <CardDescription>
+                {startDate && endDate 
+                  ? `${format(startDate, "MMM d, yyyy")} - ${format(endDate, "MMM d, yyyy")}`
+                  : "All time data"}
+              </CardDescription>
+            </div>
+            <Button 
+              variant="outline" 
+              size="icon" 
+              onClick={handleExport}
+              disabled={reportData.length === 0}
+            >
+              <Download className="h-4 w-4" />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {isGenerating ? (
+              <div className="flex justify-center items-center py-20">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : reportData.length > 0 ? (
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {Object.keys(reportData[0]).map((key) => (
+                        <TableHead key={key}>{key}</TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {reportData.map((row, i) => (
+                      <TableRow key={i}>
+                        {Object.values(row).map((value: any, j) => (
+                          <TableCell key={j}>{value}</TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <FileText className="h-12 w-12 text-muted-foreground opacity-50" />
+                <h3 className="mt-4 text-lg font-medium">No report data</h3>
+                <p className="text-sm text-muted-foreground">
+                  Select report options and click "Generate Report"
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 };

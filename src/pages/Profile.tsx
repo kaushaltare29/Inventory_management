@@ -4,6 +4,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Box, Edit, Mail, Phone, ShoppingCart, Star, User } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -37,11 +39,6 @@ const Profile = () => {
   
   const recentProducts = products?.slice(0, 5) || [];
   const recentOrders = orders?.slice(0, 5) || [];
-  
-  // Calculate total amount spent
-  const totalSpent = recentOrders.reduce((sum, order) => {
-    return sum + (typeof order.totalAmount === 'number' ? order.totalAmount : 0);
-  }, 0);
   
   return (
     <div className="space-y-6">
@@ -88,7 +85,9 @@ const Profile = () => {
                 </div>
               </div>
               
-              <div className="border-t pt-4">
+              <Separator />
+              
+              <div>
                 <h3 className="font-medium text-sm mb-2">User Stats</h3>
                 <div className="grid grid-cols-3 gap-2">
                   <div className="bg-muted/40 p-3 rounded-md text-center">
@@ -100,7 +99,7 @@ const Profile = () => {
                     <p className="text-xs text-muted-foreground">Products</p>
                   </div>
                   <div className="bg-muted/40 p-3 rounded-md text-center">
-                    <p className="text-2xl font-bold">₹{totalSpent.toLocaleString()}</p>
+                    <p className="text-2xl font-bold">₹{recentOrders.reduce((sum, order) => sum + (order.totalAmount || 0), 0).toLocaleString()}</p>
                     <p className="text-xs text-muted-foreground">Total Spent</p>
                   </div>
                 </div>
@@ -184,11 +183,11 @@ const Profile = () => {
                         <div className="flex-1 min-w-0">
                           <p className="font-medium truncate">Order #{order.orderNumber || order.id?.substring(0, 8)}</p>
                           <p className="text-sm text-muted-foreground truncate">
-                            {order.items?.length || 0} items • {formatDate(order.createdAt)}
+                            {order.items?.length || 0} items • {order.createdAt?.toDate ? formatDate(order.createdAt.toDate()) : 'No date'}
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="font-bold">₹{(typeof order.totalAmount === 'number' ? order.totalAmount : 0).toLocaleString()}</p>
+                          <p className="font-bold">₹{order.totalAmount?.toLocaleString()}</p>
                           <Badge className="mt-1" variant={order.status === 'completed' ? 'outline' : 'secondary'}>
                             {order.status || 'Processing'}
                           </Badge>
