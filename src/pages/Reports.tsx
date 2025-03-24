@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -14,10 +15,9 @@ import { cn } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useProducts, useOrders, useSuppliers } from "@/hooks/useFirestore";
 import { exportReport, generateReportData } from "@/utils/reportUtils";
-import { ReportOptions, ReportType } from "@/utils/reportUtils";
 
 const Reports = () => {
-  const [reportType, setReportType] = useState<ReportType>("sales");
+  const [reportType, setReportType] = useState("sales");
   const [startDate, setStartDate] = useState<Date>();
   const [endDate, setEndDate] = useState<Date>();
   const [exportFormat, setExportFormat] = useState("pdf");
@@ -97,12 +97,11 @@ const Reports = () => {
       const rawData = getRawDataForReportType();
       const filteredData = filterDataByDateRange(rawData);
       
-      const reportOptions: ReportOptions = {
+      const reportOptions = {
         type: reportType,
         title: getReportTitle(),
         startDate,
-        endDate,
-        format: exportFormat
+        endDate
       };
       
       const formattedData = await generateReportData(reportOptions, filteredData);
@@ -115,7 +114,7 @@ const Reports = () => {
   };
   
   const handleExport = () => {
-    const reportOptions: ReportOptions = {
+    const reportOptions = {
       format: exportFormat,
       type: reportType,
       title: getReportTitle(),
@@ -147,7 +146,7 @@ const Reports = () => {
                 <Label htmlFor="reportType">Report Type</Label>
                 <Select 
                   value={reportType} 
-                  onValueChange={(value) => setReportType(value as ReportType)}
+                  onValueChange={setReportType}
                 >
                   <SelectTrigger id="reportType">
                     <SelectValue placeholder="Select report type" />
