@@ -153,7 +153,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
                     <TableCell>{product.sku}</TableCell>
                     <TableCell>{product.category}</TableCell>
                     <TableCell className="text-right">{product.stock}</TableCell>
-                    <TableCell className="text-right">${product.price.toFixed(2)}</TableCell>
+                    <TableCell className="text-right">₹{product.price.toFixed(2)}</TableCell>
                     <TableCell>
                       <Badge variant={status.variant}>
                         {status.label}

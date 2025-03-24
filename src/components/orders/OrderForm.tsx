@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useFieldArray } from "react-hook-form";
@@ -252,7 +253,7 @@ const OrderForm: React.FC<OrderFormProps> = ({
                   name={`items.${index}.price`}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Price ($)</FormLabel>
+                      <FormLabel>Price (₹)</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -282,7 +283,7 @@ const OrderForm: React.FC<OrderFormProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-medium">Order Total</h3>
             <div className="text-2xl font-bold">
-              ${form.watch("total").toFixed(2)}
+              ₹{form.watch("total").toFixed(2)}
             </div>
           </div>
         </div>

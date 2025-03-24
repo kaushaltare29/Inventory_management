@@ -113,7 +113,7 @@ export const generateReportData = async (options, rawData) => {
           OrderID: order.orderNumber,
           Customer: order.customerName,
           Date: formatDate(createdAtDate),
-          Total: `$${order.total ? order.total.toFixed(2) : '0.00'}`,
+          Total: `₹${order.total ? order.total.toFixed(2) : '0.00'}`,
           Status: order.status
         };
       });
@@ -125,7 +125,7 @@ export const generateReportData = async (options, rawData) => {
         Name: product.name,
         Category: product.category || "N/A",
         Stock: product.stock || 0,
-        Price: `$${product.price ? product.price.toFixed(2) : '0.00'}`,
+        Price: `₹${product.price ? product.price.toFixed(2) : '0.00'}`,
       }));
       
     case "suppliers":

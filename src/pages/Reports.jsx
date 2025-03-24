@@ -347,7 +347,7 @@ const Reports = () => {
             <CardDescription>Overall sales revenue</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">${revenueMetrics.totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="text-3xl font-bold">₹{revenueMetrics.totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-sm text-green-600 flex items-center mt-1">
               <span className="font-medium">+12.5%</span>
               <span className="text-muted-foreground ml-1">vs. previous period</span>
@@ -375,7 +375,7 @@ const Reports = () => {
             <CardDescription>Revenue per order</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">${revenueMetrics.avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="text-3xl font-bold">₹{revenueMetrics.avgOrderValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-sm text-red-600 flex items-center mt-1">
               <span className="font-medium">-2.3%</span>
               <span className="text-muted-foreground ml-1">vs. previous period</span>
@@ -471,7 +471,7 @@ const Reports = () => {
                         <p className="font-medium">{product.name}</p>
                         <p className="text-sm text-muted-foreground">{product.sales} units sold</p>
                       </div>
-                      <p className="font-medium">${product.revenue.toLocaleString()}</p>
+                      <p className="font-medium">₹{product.revenue.toLocaleString()}</p>
                     </li>
                   ))}
                 </ul>
@@ -525,7 +525,7 @@ const Reports = () => {
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis type="number" />
                     <YAxis dataKey="name" type="category" />
-                    <Tooltip formatter={(value) => [`$${value}`, 'Revenue']} />
+                    <Tooltip formatter={(value) => [`₹${value}`, 'Revenue']} />
                     <Bar dataKey="revenue" fill="#8884d8" name="Revenue" />
                   </BarChart>
                 </ResponsiveContainer>

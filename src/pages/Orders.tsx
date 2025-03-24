@@ -166,7 +166,7 @@ const Orders: React.FC = () => {
               <TableCell className="font-medium">{order.orderNumber}</TableCell>
               <TableCell>{order.customerName}</TableCell>
               <TableCell>{order.items.length}</TableCell>
-              <TableCell>${order.total.toFixed(2)}</TableCell>
+              <TableCell>₹{order.total.toFixed(2)}</TableCell>
               <TableCell>{getStatusBadge(order.status)}</TableCell>
               <TableCell>
                 <div className="flex items-center">
